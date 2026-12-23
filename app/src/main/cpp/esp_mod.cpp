@@ -236,6 +236,39 @@ static jobject getFieldObject(JNIEnv* env, jobject obj, const char* name) {
     return value;
 }
 
+static jobject get_unity_activity_from_loader(JNIEnv* env, jobject loader) {
+    if (!loader) return nullptr;
+    jclass loaderCls = env->FindClass("java/lang/ClassLoader");
+    if (!loaderCls) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return nullptr;
+    }
+    jmethodID loadClass = env->GetMethodID(
+            loaderCls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    if (!loadClass) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return nullptr;
+    }
+    jstring name = env->NewStringUTF("com.unity3d.player.UnityPlayer");
+    jclass unityCls = (jclass)env->CallObjectMethod(loader, loadClass, name);
+    if (env->ExceptionCheck() || !unityCls) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return nullptr;
+    }
+    jfieldID field = env->GetStaticFieldID(
+            unityCls, "currentActivity", "Landroid/app/Activity;");
+    if (!field || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return nullptr;
+    }
+    jobject activity = env->GetStaticObjectField(unityCls, field);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return nullptr;
+    }
+    return activity;
+}
+
 static jobject find_current_activity(JNIEnv* env) {
     env->PushLocalFrame(64);
     jobject result = nullptr;
@@ -264,6 +297,42 @@ static jobject find_current_activity(JNIEnv* env) {
         if (current) {
             jobject thread = env->CallStaticObjectMethod(at, current);
             if (thread && !env->ExceptionCheck()) {
+                // Tenta obter o ClassLoader do app via Application e acessar UnityPlayer.
+                jobject application = nullptr;
+                jfieldID appField = env->GetFieldID(
+                        at, "mInitialApplication", "Landroid/app/Application;");
+                if (appField && !env->ExceptionCheck()) {
+                    application = env->GetObjectField(thread, appField);
+                } else if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                }
+                if (!application) {
+                    jmethodID getApplication = env->GetMethodID(
+                            at, "getApplication", "()Landroid/app/Application;");
+                    if (getApplication && !env->ExceptionCheck()) {
+                        application = env->CallObjectMethod(thread, getApplication);
+                    }
+                    if (env->ExceptionCheck()) env->ExceptionClear();
+                }
+                if (application) {
+                    jclass appCls = env->GetObjectClass(application);
+                    jmethodID getClassLoader = env->GetMethodID(
+                            appCls, "getClassLoader", "()Ljava/lang/ClassLoader;");
+                    if (getClassLoader && !env->ExceptionCheck()) {
+                        jobject loader = env->CallObjectMethod(application, getClassLoader);
+                        if (loader && !env->ExceptionCheck()) {
+                            jobject unityActivity = get_unity_activity_from_loader(env, loader);
+                            if (unityActivity) {
+                                return env->PopLocalFrame(unityActivity);
+                            }
+                        } else if (env->ExceptionCheck()) {
+                            env->ExceptionClear();
+                        }
+                    } else if (env->ExceptionCheck()) {
+                        env->ExceptionClear();
+                    }
+                }
+
                 jobject activities = nullptr;
                 jfieldID actsField = env->GetFieldID(
                         at, "mActivities", "Landroid/util/ArrayMap;");

@@ -134,9 +134,20 @@ public class MainActivity extends AppCompatActivity {
                 "done\n" +
                 "if [ -z \"$PID\" ]; then echo 'ERRO: processo do jogo nao apareceu'; exit 21; fi\n" +
                 "echo \"pid do jogo: $PID\"\n" +
+                "GAME_LIBDIR=$(grep -m1 'libil2cpp.so' \"/proc/$PID/maps\" 2>/dev/null | sed 's/.* //' | sed 's#/[^/]*$##')\n" +
+                "if [ -n \"$GAME_LIBDIR\" ] && [ -d \"$GAME_LIBDIR\" ]; then\n" +
+                "  if cp -f \"$SRC_LIB\" \"$GAME_LIBDIR/libespmod.so\" 2>/dev/null; then\n" +
+                "    chmod 755 \"$GAME_LIBDIR/libespmod.so\" 2>/dev/null\n" +
+                "    chown \"$UID_GAME:$UID_GAME\" \"$GAME_LIBDIR/libespmod.so\" 2>/dev/null\n" +
+                "    echo \"lib copiada para libdir do jogo: $GAME_LIBDIR\"\n" +
+                "  else\n" +
+                "    echo 'nao foi possivel escrever na libdir do jogo; usando fallback'\n" +
+                "  fi\n" +
+                "fi\n" +
                 "OK=0\n" +
                 "for P in $(pidof \"$PKG\" 2>/dev/null); do\n" +
-                "  echo \"tentando injetar no pid $P ...\"\n" +
+                "  if [ -f \"$GAME_LIBDIR/libespmod.so\" ]; then TARGET_LIB=\"$GAME_LIBDIR/libespmod.so\"; fi\n" +
+                "  echo \"tentando injetar no pid $P com $TARGET_LIB ...\"\n" +
                 "  \"$INJ\" \"$P\" \"$TARGET_LIB\"\n" +
                 "  RC=$?\n" +
                 "  echo \"injector pid $P retornou $RC\"\n" +
