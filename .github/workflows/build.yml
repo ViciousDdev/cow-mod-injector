@@ -21,21 +21,18 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
-    - name: Setup Android SDK
-      uses: android-actions/setup-android@v3
-      with:
-        build-tools-version: "34.0.0"
-        android-version: "platforms-34"
-        cmake-version: "3.22.1"
-        ndk-version: "25.2.9519653"
-
-    - name: Create gradlew wrapper
-      run: |
-        gradle wrapper --gradle-version 8.5
-        chmod +x gradlew
-
     - name: Build APK with Gradle
-      run: ./gradlew assembleRelease --no-daemon
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: 29
+        target: default
+        arch: x86_64
+        profile: Nexus 6
+        disable-animations: true
+        force-avd-creation: false
+        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+        coroutine-debug: false
+        script: ./gradlew assembleRelease --no-daemon
 
     - name: Upload APK artifact
       uses: actions/upload-artifact@v4
