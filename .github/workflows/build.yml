@@ -19,13 +19,11 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
-    - name: Setup Android SDK
-      uses: android-actions/setup-android@v3
-
     - name: Build with Gradle
       uses: gradle/actions/setup-gradle@v3
-      with:
-        arguments: assembleRelease --no-daemon
+
+    - name: Build APK
+      run: ./gradlew assembleRelease --no-daemon
 
     - name: Upload APK artifact
       uses: actions/upload-artifact@v4
