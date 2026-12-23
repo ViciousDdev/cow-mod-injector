@@ -23,12 +23,19 @@ jobs:
 
     - name: Setup Android SDK
       uses: android-actions/setup-android@v3
+      with:
+        build-tools-version: "34.0.0"
+        android-version: "platforms-34"
+        cmake-version: "3.22.1"
+        ndk-version: "25.2.9519653"
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
+    - name: Create gradlew wrapper
+      run: |
+        gradle wrapper --gradle-version 8.5
+        chmod +x gradlew
 
     - name: Build APK with Gradle
-      run: ./gradlew assembleRelease
+      run: ./gradlew assembleRelease --no-daemon
 
     - name: Upload APK artifact
       uses: actions/upload-artifact@v4
