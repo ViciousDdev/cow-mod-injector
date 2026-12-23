@@ -365,6 +365,10 @@ int main(int argc, char** argv) {
     }
 
     int result = 0;
+    bool called = false;
+    uint64_t remoteMem = 0;
+    size_t pathLen = 0;
+    uint64_t handle = 0;
     char libcPath[512] = {0}, libdlPath[512] = {0};
     uint64_t libcBase = 0, libdlBase = 0;
     uint64_t mmapAddr = resolve_remote_symbol(pid, "libc.so", "mmap",
@@ -378,8 +382,7 @@ int main(int argc, char** argv) {
     printf("injector: mmap=%p dlopen=%p\n", (void*)mmapAddr, (void*)dlopenAddr);
 
     // mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
-    bool called = false;
-    uint64_t remoteMem = remote_call(pid, mmapAddr,
+    remoteMem = remote_call(pid, mmapAddr,
                                      0, 0x1000, 0x3, 0x22,
                                      (uint64_t)-1, 0, &called);
     if (!called || (int64_t)remoteMem < 0 || remoteMem == 0) {
@@ -389,7 +392,7 @@ int main(int argc, char** argv) {
     }
     printf("injector: memoria remota em %p\n", (void*)remoteMem);
 
-    size_t pathLen = strlen(libPath) + 1;
+    pathLen = strlen(libPath) + 1;
     if (!write_remote(pid, remoteMem, libPath, pathLen)) {
         fprintf(stderr, "escrita remota do caminho falhou: %s\n", strerror(errno));
         result = 9;
@@ -398,7 +401,7 @@ int main(int argc, char** argv) {
 
     // dlopen(path, RTLD_NOW | RTLD_GLOBAL)
     called = false;
-    uint64_t handle = remote_call(pid, dlopenAddr,
+    handle = remote_call(pid, dlopenAddr,
                                   remoteMem, RTLD_NOW | RTLD_GLOBAL,
                                   0, 0, 0, 0, &called);
     if (!called) {

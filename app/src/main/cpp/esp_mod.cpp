@@ -17,7 +17,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include <glob.h>
+#include <dirent.h>
+#include <sys/stat.h>
 
 #define TAG "COW_MOD"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -89,6 +90,58 @@ static bool file_exists(const char* path) {
     return path && path[0] && access(path, R_OK) == 0;
 }
 
+static bool check_apk_file(const char* path, char* out, size_t outSize) {
+    if (access(path, R_OK) != 0) return false;
+    strncpy(out, path, outSize - 1);
+    out[outSize - 1] = '\0';
+    return true;
+}
+
+static bool find_apk_in_pkg_dir(const char* pkgDir, char* out, size_t outSize) {
+    DIR* d = opendir(pkgDir);
+    if (!d) return false;
+    struct dirent* ent;
+    bool found = false;
+    while ((ent = readdir(d)) != nullptr) {
+        if (strncmp(ent->d_name, "com.mod.injector", 16) != 0) continue;
+        char path[768];
+        snprintf(path, sizeof(path), "%s/%s/base.apk", pkgDir, ent->d_name);
+        if (check_apk_file(path, out, outSize)) {
+            found = true;
+            break;
+        }
+    }
+    closedir(d);
+    return found;
+}
+
+static bool scan_data_app_for_apk(char* out, size_t outSize) {
+    DIR* d = opendir("/data/app");
+    if (!d) return false;
+    struct dirent* ent;
+    bool found = false;
+    while ((ent = readdir(d)) != nullptr) {
+        if (ent->d_name[0] == '.') continue;
+        if (strncmp(ent->d_name, "com.mod.injector", 16) == 0) {
+            char path[768];
+            snprintf(path, sizeof(path), "/data/app/%s/base.apk", ent->d_name);
+            if (check_apk_file(path, out, outSize)) {
+                found = true;
+                break;
+            }
+        } else if (strncmp(ent->d_name, "~~", 2) == 0) {
+            char sub[512];
+            snprintf(sub, sizeof(sub), "/data/app/%s", ent->d_name);
+            if (find_apk_in_pkg_dir(sub, out, outSize)) {
+                found = true;
+                break;
+            }
+        }
+    }
+    closedir(d);
+    return found;
+}
+
 static bool get_apk_path(char* out, size_t outSize) {
     const char* cfg = "/data/local/tmp/cow_mod_apk_path";
     FILE* fp = fopen(cfg, "r");
@@ -104,24 +157,7 @@ static bool get_apk_path(char* out, size_t outSize) {
             fclose(fp);
         }
     }
-
-    const char* patterns[] = {
-        "/data/app/*/com.mod.injector*/base.apk",
-        "/data/app/com.mod.injector*/base.apk",
-        "/data/app/~~*/com.mod.injector*/base.apk",
-    };
-    for (const char* pattern : patterns) {
-        glob_t g;
-        if (glob(pattern, 0, nullptr, &g) == 0 && g.gl_pathc > 0) {
-            strncpy(out, g.gl_pathv[0], outSize - 1);
-            out[outSize - 1] = '\0';
-            globfree(&g);
-            if (file_exists(out)) return true;
-        } else {
-            globfree(&g);
-        }
-    }
-    return false;
+    return scan_data_app_for_apk(out, outSize);
 }
 
 static bool ensure_vm_and_env(JNIEnv** outEnv, bool* didAttach) {
